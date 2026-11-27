@@ -114,7 +114,14 @@
     if (!user) return location.replace("login.html");
     try {
       const account = (await getDoc(doc(db, "users", user.uid))).data();
-      if (account) render(account);
+      if (account) {
+        render(account);
+      } else {
+        // Signed in but no profile document: don't leave a blank form that can't be saved.
+        $("name").disabled = true;
+        $("email").disabled = true;
+        show("We couldn't find your profile details. Try logging out and signing in again.");
+      }
     } catch (e) {
       show("Could not load your profile.");
     }
