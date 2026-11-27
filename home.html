@@ -113,9 +113,10 @@
     if (!user) return location.replace("login.html");
     try {
       const account = (await getDoc(doc(db, "users", user.uid))).data();
-      if (!account) return;
-      $("hello").textContent = "Welcome, " + account.name;
-      $("avatar").textContent = (account.name || "?").trim().charAt(0).toUpperCase();
+      const name = ((account && account.name) || "").trim();
+      if (!name) return; // no profile/name yet: keep the generic "Welcome to CINEX"
+      $("hello").textContent = "Welcome, " + name;
+      $("avatar").textContent = name.charAt(0).toUpperCase();
     } catch (e) { /* keep the generic welcome */ }
   });
 </script>
