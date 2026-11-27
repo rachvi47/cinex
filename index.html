@@ -34,12 +34,24 @@
   <p>PMB Media Group</p>
   <div class="bar"><span></span></div>
 
+<script>
+  // Safety net: if the Firebase scripts can't load at all (offline / blocked), don't hang on the splash.
+  setTimeout(function () {
+    if (!window.__cinexLoaded) location.replace("login.html");
+  }, 10000);
+</script>
 <script type="module">
   import { auth, ready } from "./firebase.js";
+  window.__cinexLoaded = true;
 
   // Splash for 2.5s. If a saved session exists on this device -> home, else -> sign in.
+  // Auth init is capped at 8s and its errors are ignored, so the splash can never get stuck.
   const splash = new Promise(done => setTimeout(done, 2500));
-  Promise.all([ready, splash]).then(() => {
+  const authReady = Promise.race([
+    ready.catch(() => {}),
+    new Promise(done => setTimeout(done, 8000))
+  ]);
+  Promise.all([authReady, splash]).then(() => {
     location.replace(auth.currentUser ? "home.html" : "login.html");
   });
 </script>
