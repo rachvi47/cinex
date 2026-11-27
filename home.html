@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CINEX - Home</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { min-height: 100vh; background: #08080b; color: #fff; font-family: system-ui, Arial, sans-serif; padding-bottom: 76px; }
+  header {
+    position: sticky; top: 0; z-index: 10; display: flex; justify-content: space-between; align-items: center;
+    padding: 12px 16px; background: linear-gradient(#08080bf2, #08080bcc); backdrop-filter: blur(8px);
+  }
+  header h1 { color: #e50914; letter-spacing: .12em; font-size: 1.6rem; line-height: 1; }
+  header small { display: block; color: #9a9aa5; font-size: .55rem; letter-spacing: .2em; text-transform: uppercase; margin-top: 2px; }
+  .avatar { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: #e50914; color: #fff; font-weight: 700; text-decoration: none; border: 2px solid #ffffff33; }
+
+  .hero { position: relative; margin: 0 0 8px; min-height: 52vh; display: flex; align-items: flex-end; padding: 24px 16px;
+    background: linear-gradient(180deg, transparent 40%, #08080b 100%), radial-gradient(circle at 70% 20%, #7a0d14 0%, #2a0a0d 45%, #0d0d12 100%); }
+  .hero .tag { display: inline-block; font-size: .7rem; letter-spacing: .2em; text-transform: uppercase; color: #e50914; margin-bottom: 8px; font-weight: 700; }
+  .hero h2 { font-size: clamp(1.8rem, 8vw, 3rem); margin-bottom: 8px; }
+  .hero p { color: #c9c9d1; max-width: 520px; font-size: .95rem; line-height: 1.5; }
+  .hero .btns { margin-top: 16px; display: flex; gap: 10px; }
+  .btn { padding: 11px 22px; border-radius: 8px; border: 0; font-size: .95rem; font-weight: 600; cursor: pointer; }
+  .btn.play { background: #fff; color: #000; }
+  .btn.info { background: #ffffff2e; color: #fff; }
+
+  .row { padding: 12px 0 6px 16px; }
+  .row h3 { font-size: 1.05rem; margin-bottom: 10px; }
+  .rail { display: flex; gap: 10px; overflow-x: auto; padding-right: 16px; padding-bottom: 6px; scroll-snap-type: x proximity; scrollbar-width: none; }
+  .rail::-webkit-scrollbar { display: none; }
+  .poster { flex: 0 0 auto; width: 118px; aspect-ratio: 2 / 3; border-radius: 8px; scroll-snap-align: start; position: relative; overflow: hidden; border: 1px solid #ffffff14; }
+  .poster span { position: absolute; left: 8px; right: 8px; bottom: 8px; font-size: .75rem; font-weight: 600; line-height: 1.2; text-shadow: 0 1px 4px #000; }
+  .poster.wide { width: 220px; aspect-ratio: 16 / 9; }
+
+  nav { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-around; padding: 8px 0 calc(8px + env(safe-area-inset-bottom)); background: #0d0d12; border-top: 1px solid #26262d; z-index: 10; }
+  nav a { display: flex; flex-direction: column; align-items: center; gap: 3px; color: #9a9aa5; text-decoration: none; font-size: .7rem; padding: 4px 28px; }
+  nav a.on { color: #fff; }
+  nav svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+</style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>CINEX</h1>
+      <small>PMB Media Group</small>
+    </div>
+    <a class="avatar" id="avatar" href="settings.html" aria-label="Settings">?</a>
+  </header>
+
+  <section class="hero">
+    <div>
+      <span class="tag">Featured</span>
+      <h2 id="hello">Welcome to CINEX</h2>
+      <p>Movies, series and originals from PMB Media Group. Your library is on its way.</p>
+      <div class="btns">
+        <button class="btn play" type="button">&#9654; Play</button>
+        <button class="btn info" type="button">More info</button>
+      </div>
+    </div>
+  </section>
+
+  <div id="rows"></div>
+
+  <nav>
+    <a class="on" href="home.html">
+      <svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>Home
+    </a>
+    <a href="settings.html">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Settings
+    </a>
+  </nav>
+
+<script type="module">
+  import { app, auth, ready } from "./firebase.js";
+  import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+  import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+  const db = getFirestore(app);
+  const $ = id => document.getElementById(id);
+
+  // Placeholder shelves - replace with your real catalogue later.
+  const SHELVES = [
+    ["Trending now", 8, false],
+    ["New releases", 8, false],
+    ["CINEX Originals", 6, true],
+    ["Continue watching", 6, true]
+  ];
+  const HUES = [350, 12, 28, 210, 265, 160, 320, 190];
+  SHELVES.forEach(([title, n, wide], s) => {
+    const row = document.createElement("div");
+    row.className = "row";
+    const h = document.createElement("h3");
+    h.textContent = title;
+    const rail = document.createElement("div");
+    rail.className = "rail";
+    for (let i = 0; i < n; i++) {
+      const p = document.createElement("div");
+      p.className = "poster" + (wide ? " wide" : "");
+      const hue = HUES[(i + s * 3) % HUES.length];
+      p.style.background = "linear-gradient(160deg, hsl(" + hue + " 70% 32%), hsl(" + ((hue + 40) % 360) + " 60% 12%))";
+      const t = document.createElement("span");
+      t.textContent = "Coming soon";
+      p.appendChild(t);
+      rail.appendChild(p);
+    }
+    row.append(h, rail);
+    $("rows").appendChild(row);
+  });
+
+  await ready;
+  onAuthStateChanged(auth, async user => {
+    if (!user) return location.replace("login.html");
+    try {
+      const account = (await getDoc(doc(db, "users", user.uid))).data();
+      if (!account) return;
+      $("hello").textContent = "Welcome, " + account.name;
+      $("avatar").textContent = (account.name || "?").trim().charAt(0).toUpperCase();
+    } catch (e) { /* keep the generic welcome */ }
+  });
+</script>
+</body>
+</html>

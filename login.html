@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CINEX - Sign in</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    min-height: 100vh; min-height: 100dvh; padding: 16px;
+    display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(circle at top, #2a0a0d 0%, #08080b 65%);
+    color: #fff; font-family: system-ui, Arial, sans-serif;
+  }
+  .corner { position: fixed; top: 14px; right: 14px; width: auto; margin: 0; padding: 9px 18px; font-size: .9rem; background: transparent; border: 1px solid #e50914; color: #fff; border-radius: 999px; cursor: pointer; font-weight: 600; }
+  .corner:hover { background: #e50914; }
+  .card { width: 100%; max-width: 360px; padding: 32px 24px; background: #121217; border: 1px solid #26262d; border-radius: 16px; text-align: center; }
+  h1 { color: #e50914; letter-spacing: .12em; font-size: 2.4rem; }
+  .brand { color: #9a9aa5; font-size: .75rem; letter-spacing: .25em; text-transform: uppercase; margin-bottom: 22px; }
+  h2 { font-size: 1.25rem; margin-bottom: 4px; }
+  .sub { color: #9a9aa5; font-size: .85rem; margin-bottom: 20px; }
+  label { display: block; text-align: left; font-size: .9rem; margin-bottom: 8px; color: #c9c9d1; }
+  .field + .field { margin-top: 14px; }
+  .phone { display: flex; gap: 8px; }
+  .code { display: flex; align-items: center; padding: 0 12px; background: #1c1c23; border: 1px solid #33333d; border-radius: 10px; }
+  input { width: 100%; min-width: 0; padding: 13px; font-size: 1.05rem; background: #1c1c23; color: #fff; border: 1px solid #33333d; border-radius: 10px; outline: none; }
+  input:focus { border-color: #e50914; }
+  #otp { text-align: center; letter-spacing: .5em; font-size: 1.3rem; }
+  button { width: 100%; margin-top: 16px; padding: 13px; font-size: 1rem; font-weight: 600; background: #e50914; color: #fff; border: 0; border-radius: 10px; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  .link { background: none; color: #c9c9d1; font-weight: 400; margin-top: 8px; padding: 8px; }
+  .switch { margin-top: 22px; font-size: .9rem; color: #9a9aa5; }
+  .switch button { display: inline; width: auto; margin: 0; padding: 0 0 0 4px; background: none; color: #fff; font-size: .9rem; text-decoration: underline; }
+  #msg { min-height: 1.4em; margin-top: 14px; font-size: .9rem; color: #ff7b7b; }
+  #msg.ok { color: #6ee7a0; }
+  #msg button { display: block; width: auto; margin: 8px auto 0; padding: 8px 16px; font-size: .85rem; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+  <button id="cornerBtn" class="corner" type="button">Sign up</button>
+
+  <div class="card">
+    <h1>CINEX</h1>
+    <div class="brand">PMB Media Group</div>
+    <h2 id="title">Sign in</h2>
+    <p class="sub" id="sub">Welcome back. Enter your mobile number.</p>
+
+    <form id="phoneForm">
+      <div class="field" id="nameField" hidden>
+        <label for="name">Your name</label>
+        <input id="name" type="text" maxlength="60" autocomplete="name" placeholder="Full name">
+      </div>
+      <div class="field">
+        <label for="phone">Mobile number</label>
+        <div class="phone">
+          <span class="code">+91</span>
+          <input id="phone" type="tel" inputmode="numeric" maxlength="10" placeholder="10-digit number" autocomplete="tel-national" required>
+        </div>
+      </div>
+      <button id="sendBtn" type="submit">Send OTP</button>
+    </form>
+
+    <form id="otpForm" hidden>
+      <label for="otp">Enter the 6-digit OTP</label>
+      <input id="otp" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required>
+      <button id="verifyBtn" type="submit">Verify &amp; Sign in</button>
+      <button id="resendBtn" class="link" type="button">Resend OTP</button>
+      <button id="changeBtn" class="link" type="button">Change number</button>
+    </form>
+
+    <div id="msg" role="status"></div>
+
+    <div class="switch">
+      <span id="switchText">Don't have an account?</span><button id="switchBtn" type="button">Sign up</button>
+    </div>
+  </div>
+
+<script type="module">
+  import { app, auth, ready } from "./firebase.js";
+  import { signInWithCustomToken } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+  import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js";
+
+  const functions = getFunctions(app, "asia-south1");
+  const sendOtp = httpsCallable(functions, "sendOtp");
+  const verifyOtp = httpsCallable(functions, "verifyOtp");
+  const RESEND_WAIT_S = 30;
+
+  // Already signed in on this device -> go straight to home, no login needed.
+  await ready;
+  if (auth.currentUser) location.replace("home.html");
+
+  const $ = id => document.getElementById(id);
+  let timer = null;
+  let mode = "signin"; // always start on Sign in
+
+  function show(text, ok, action) {
+    const box = $("msg");
+    box.textContent = text;
+    box.className = ok ? "ok" : "";
+    if (action) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = action.label;
+      b.addEventListener("click", action.run);
+      box.appendChild(b);
+    }
+  }
+
+  function setMode(next) {
+    mode = next;
+    const up = mode === "signup";
+    document.title = up ? "CINEX - Sign up" : "CINEX - Sign in";
+    $("title").textContent = up ? "Create your account" : "Sign in";
+    $("sub").textContent = up ? "Enter your name and mobile number." : "Welcome back. Enter your mobile number.";
+    $("nameField").hidden = !up;
+    $("name").required = up;
+    $("verifyBtn").textContent = up ? "Verify & Sign up" : "Verify & Sign in";
+    $("cornerBtn").textContent = up ? "Sign in" : "Sign up";
+    $("switchText").textContent = up ? "Already have an account?" : "Don't have an account?";
+    $("switchBtn").textContent = up ? "Sign in" : "Sign up";
+    // back to the first step
+    clearInterval(timer);
+    $("otpForm").hidden = true;
+    $("phoneForm").hidden = false;
+    $("sendBtn").disabled = false;
+    show("");
+  }
+
+  const toggleMode = () => setMode(mode === "signin" ? "signup" : "signin");
+  $("cornerBtn").addEventListener("click", toggleMode);
+  $("switchBtn").addEventListener("click", toggleMode);
+
+  function startCooldown() {
+    let s = RESEND_WAIT_S;
+    clearInterval(timer);
+    $("resendBtn").disabled = true;
+    $("resendBtn").textContent = "Resend OTP in " + s + "s";
+    timer = setInterval(() => {
+      s--;
+      if (s <= 0) {
+        clearInterval(timer);
+        $("resendBtn").disabled = false;
+        $("resendBtn").textContent = "Resend OTP";
+      } else {
+        $("resendBtn").textContent = "Resend OTP in " + s + "s";
+      }
+    }, 1000);
+  }
+
+  async function requestOtp(phone, button) {
+    button.disabled = true;
+    show("Sending OTP...", true);
+    try {
+      await sendOtp({ phone, mode });
+      $("phoneForm").hidden = true;
+      $("otpForm").hidden = false;
+      $("otp").value = "";
+      $("otp").focus();
+      show("OTP sent to +91 " + phone + ". It is valid for 5 minutes.", true);
+      startCooldown();
+    } catch (err) {
+      // Wrong screen: offer a one-tap switch.
+      if (err.code === "functions/not-found") {
+        show(err.message, false, { label: "Sign up instead", run: () => setMode("signup") });
+      } else if (err.code === "functions/already-exists") {
+        show(err.message, false, { label: "Sign in instead", run: () => setMode("signin") });
+      } else {
+        show("Could not send OTP: " + err.message);
+      }
+      button.disabled = false;
+      return;
+    }
+    if (button !== $("resendBtn")) button.disabled = false;
+  }
+
+  $("phone").addEventListener("input", e => e.target.value = e.target.value.replace(/\D/g, ""));
+  $("otp").addEventListener("input", e => e.target.value = e.target.value.replace(/\D/g, ""));
+
+  $("phoneForm").addEventListener("submit", e => {
+    e.preventDefault();
+    const phone = $("phone").value;
+    if (mode === "signup" && $("name").value.trim().length < 2) return show("Please enter your name.");
+    if (!/^[6-9]\d{9}$/.test(phone)) return show("Enter a valid 10-digit mobile number.");
+    requestOtp(phone, $("sendBtn"));
+  });
+
+  $("resendBtn").addEventListener("click", () => requestOtp($("phone").value, $("resendBtn")));
+
+  $("changeBtn").addEventListener("click", () => {
+    clearInterval(timer);
+    $("otpForm").hidden = true;
+    $("phoneForm").hidden = false;
+    show("");
+  });
+
+  $("otpForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    if ($("otp").value.length !== 6) return show("Enter the 6-digit OTP.");
+    $("verifyBtn").disabled = true;
+    show("Checking...", true);
+    try {
+      const { data } = await verifyOtp({ phone: $("phone").value, otp: $("otp").value, name: $("name").value, mode });
+      await signInWithCustomToken(auth, data.token);
+      location.replace("home.html");
+      return;
+    } catch (err) {
+      show(err.message);
+    }
+    $("verifyBtn").disabled = false;
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CINEX - Settings</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { min-height: 100vh; background: #08080b; color: #fff; font-family: system-ui, Arial, sans-serif; padding-bottom: 76px; }
+  header { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid #26262d; }
+  header a.back { color: #fff; text-decoration: none; font-size: 1.4rem; line-height: 1; padding: 4px 8px 4px 0; }
+  header h1 { font-size: 1.15rem; }
+  main { max-width: 440px; margin: 0 auto; padding: 24px 16px; }
+  .who { text-align: center; margin-bottom: 24px; }
+  .big { width: 76px; height: 76px; margin: 0 auto 10px; border-radius: 50%; display: grid; place-items: center; background: #e50914; font-size: 2rem; font-weight: 700; }
+  .who .nm { font-size: 1.2rem; font-weight: 600; }
+  .who .ph { color: #9a9aa5; font-size: .9rem; margin-top: 2px; }
+  .card { background: #121217; border: 1px solid #26262d; border-radius: 14px; padding: 20px 18px; }
+  .card h2 { font-size: 1rem; margin-bottom: 14px; }
+  label { display: block; font-size: .85rem; color: #c9c9d1; margin-bottom: 6px; }
+  .field + .field { margin-top: 14px; }
+  input { width: 100%; padding: 12px; font-size: 1rem; background: #1c1c23; color: #fff; border: 1px solid #33333d; border-radius: 10px; outline: none; }
+  input:focus { border-color: #e50914; }
+  input:read-only { color: #9a9aa5; background: #15151b; }
+  .hint { font-size: .75rem; color: #7d7d88; margin-top: 5px; }
+  button { width: 100%; margin-top: 18px; padding: 13px; font-size: 1rem; font-weight: 600; background: #e50914; color: #fff; border: 0; border-radius: 10px; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  button.out { background: transparent; border: 1px solid #44444f; margin-top: 16px; }
+  #msg { min-height: 1.4em; margin-top: 12px; font-size: .9rem; color: #ff7b7b; text-align: center; }
+  #msg.ok { color: #6ee7a0; }
+
+  nav { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-around; padding: 8px 0 calc(8px + env(safe-area-inset-bottom)); background: #0d0d12; border-top: 1px solid #26262d; }
+  nav a { display: flex; flex-direction: column; align-items: center; gap: 3px; color: #9a9aa5; text-decoration: none; font-size: .7rem; padding: 4px 28px; }
+  nav a.on { color: #fff; }
+  nav svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+</style>
+</head>
+<body>
+  <header>
+    <a class="back" href="home.html" aria-label="Back to home">&#8592;</a>
+    <h1>Settings</h1>
+  </header>
+
+  <main>
+    <div class="who">
+      <div class="big" id="initial">?</div>
+      <div class="nm" id="shownName">&nbsp;</div>
+      <div class="ph" id="shownPhone">&nbsp;</div>
+    </div>
+
+    <form class="card" id="profileForm">
+      <h2>Your profile</h2>
+      <div class="field">
+        <label for="name">Name</label>
+        <input id="name" type="text" maxlength="60" autocomplete="name" required>
+      </div>
+      <div class="field">
+        <label for="phone">Mobile number</label>
+        <input id="phone" type="text" readonly>
+        <div class="hint">Your number is your account ID and can't be changed.</div>
+      </div>
+      <div class="field">
+        <label for="email">Email ID</label>
+        <input id="email" type="email" maxlength="254" autocomplete="email" placeholder="you@example.com">
+      </div>
+      <button id="saveBtn" type="submit" disabled>Save</button>
+      <div id="msg" role="status"></div>
+    </form>
+
+    <button class="out" id="logout" type="button">Logout</button>
+  </main>
+
+  <nav>
+    <a href="home.html">
+      <svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>Home
+    </a>
+    <a class="on" href="settings.html">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Settings
+    </a>
+  </nav>
+
+<script type="module">
+  import { app, auth, ready } from "./firebase.js";
+  import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+  import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+  import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js";
+
+  const db = getFirestore(app);
+  const updateProfile = httpsCallable(getFunctions(app, "asia-south1"), "updateProfile");
+  const $ = id => document.getElementById(id);
+  let saved = { name: "", email: "" };
+
+  function show(text, ok) {
+    $("msg").textContent = text;
+    $("msg").className = ok ? "ok" : "";
+  }
+
+  function render(account) {
+    saved = { name: account.name || "", email: account.email || "" };
+    $("name").value = saved.name;
+    $("email").value = saved.email;
+    $("phone").value = account.phone || "";
+    $("shownName").textContent = saved.name;
+    $("shownPhone").textContent = account.phone || "";
+    $("initial").textContent = (saved.name || "?").trim().charAt(0).toUpperCase();
+    $("saveBtn").disabled = true;
+  }
+
+  const changed = () => $("name").value.trim() !== saved.name || $("email").value.trim().toLowerCase() !== saved.email;
+  ["name", "email"].forEach(id => $(id).addEventListener("input", () => { $("saveBtn").disabled = !changed(); show(""); }));
+
+  await ready;
+  onAuthStateChanged(auth, async user => {
+    if (!user) return location.replace("login.html");
+    try {
+      const account = (await getDoc(doc(db, "users", user.uid))).data();
+      if (account) render(account);
+    } catch (e) {
+      show("Could not load your profile.");
+    }
+  });
+
+  $("profileForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    $("saveBtn").disabled = true;
+    show("Saving...", true);
+    try {
+      const { data } = await updateProfile({ name: $("name").value, email: $("email").value });
+      render({ name: data.name, email: data.email, phone: $("phone").value });
+      show("Saved.", true);
+    } catch (err) {
+      show(err.message);
+      $("saveBtn").disabled = !changed();
+    }
+  });
+
+  $("logout").addEventListener("click", async () => {
+    await signOut(auth);
+    location.replace("login.html");
+  });
+</script>
+</body>
+</html>
