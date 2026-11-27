@@ -55,7 +55,7 @@
         <label for="phone">Mobile number</label>
         <div class="phone">
           <span class="code">+91</span>
-          <input id="phone" type="tel" inputmode="numeric" maxlength="10" placeholder="10-digit number" autocomplete="tel-national" required>
+          <input id="phone" type="tel" inputmode="numeric" placeholder="10-digit number" autocomplete="tel-national" required>
         </div>
       </div>
       <button id="sendBtn" type="submit">Send OTP</button>
@@ -76,6 +76,14 @@
     </div>
   </div>
 
+<script>
+  // If the Firebase scripts fail to load, tell the user instead of leaving a dead page.
+  setTimeout(function () {
+    if (window.__cinexLoaded) return;
+    var m = document.getElementById("msg");
+    if (m) m.textContent = "Couldn't load. Check your internet connection and reload the page.";
+  }, 8000);
+</script>
 <script type="module">
   import { app, auth, ready } from "./firebase.js";
   import { signInWithCustomToken } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -86,13 +94,18 @@
   const verifyOtp = httpsCallable(functions, "verifyOtp");
   const RESEND_WAIT_S = 30;
 
+  window.__cinexLoaded = true;
+
   // Already signed in on this device -> go straight to home, no login needed.
-  await ready;
-  if (auth.currentUser) location.replace("home.html");
+  // Runs in the background so the form works immediately.
+  ready.then(() => {
+    if (auth.currentUser) location.replace("home.html");
+  }).catch(() => {});
 
   const $ = id => document.getElementById(id);
   let timer = null;
   let mode = "signin"; // always start on Sign in
+  let reqId = 0;       // bumps whenever the screen changes, so late OTP replies can be ignored
 
   function show(text, ok, action) {
     const box = $("msg");
@@ -109,6 +122,7 @@
 
   function setMode(next) {
     mode = next;
+    reqId++;
     const up = mode === "signup";
     document.title = up ? "CINEX - Sign up" : "CINEX - Sign in";
     $("title").textContent = up ? "Create your account" : "Sign in";
@@ -149,10 +163,13 @@
   }
 
   async function requestOtp(phone, button) {
+    const myReq = ++reqId;
+    const myMode = mode;
     button.disabled = true;
     show("Sending OTP...", true);
     try {
-      await sendOtp({ phone, mode });
+      await sendOtp({ phone, mode: myMode });
+      if (myReq !== reqId) return; // user switched Sign in/Sign up or changed number meanwhile
       $("phoneForm").hidden = true;
       $("otpForm").hidden = false;
       $("otp").value = "";
@@ -160,6 +177,7 @@
       show("OTP sent to +91 " + phone + ". It is valid for 5 minutes.", true);
       startCooldown();
     } catch (err) {
+      if (myReq !== reqId) return;
       // Wrong screen: offer a one-tap switch.
       if (err.code === "functions/not-found") {
         show(err.message, false, { label: "Sign up instead", run: () => setMode("signup") });
@@ -174,7 +192,13 @@
     if (button !== $("resendBtn")) button.disabled = false;
   }
 
-  $("phone").addEventListener("input", e => e.target.value = e.target.value.replace(/\D/g, ""));
+  $("phone").addEventListener("input", e => {
+    let d = e.target.value.replace(/\D/g, "");
+    // Pasted "+91 98765 43210" or "098765 43210" -> keep just the 10-digit number
+    if (d.length === 12 && d.startsWith("91")) d = d.slice(2);
+    else if (d.length === 11 && d.startsWith("0")) d = d.slice(1);
+    e.target.value = d.slice(0, 10);
+  });
   $("otp").addEventListener("input", e => e.target.value = e.target.value.replace(/\D/g, ""));
 
   $("phoneForm").addEventListener("submit", e => {
@@ -188,6 +212,7 @@
   $("resendBtn").addEventListener("click", () => requestOtp($("phone").value, $("resendBtn")));
 
   $("changeBtn").addEventListener("click", () => {
+    reqId++;
     clearInterval(timer);
     $("otpForm").hidden = true;
     $("phoneForm").hidden = false;
